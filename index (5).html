@@ -1,0 +1,2271 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>すぎや-シフト-予約管理</title>
+<script>
+// ============================================================
+// ★★★ ここにGASのURLを貼り付けてください ★★★
+// Google Apps Scriptで「ウェブアプリとして導入」したURLです
+// 例: https://script.google.com/macros/s/xxxxxxx/exec
+// ============================================================
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbwWwRGBA8cIK-2u7RpO5do5ApF5fZQwtLgAqKdUROrNhSP5PE50QkDwD3XsGQjyHd0/exec';
+// ============================================================
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;600;700&family=M+PLUS+Rounded+1c:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* ===== CSS変数 ===== */
+:root {
+  --bg: #FAFAF8;
+  --white: #FFFFFF;
+  --primary: #5B8FD6;
+  --primary-light: #EBF2FF;
+  --primary-soft: #C5D9F5;
+  --reservation: #FFD580;
+  --reservation-bg: #FFFBEE;
+  --reservation-border: #F5C842;
+  --morning: #A8D5A2;
+  --morning-bg: #F0FAF0;
+  --afternoon: #F4A7B9;
+  --afternoon-bg: #FFF0F4;
+  --closed: #E8E8E8;
+  --closed-text: #999;
+  --past: #F3F3F3;
+  --past-text: #BBB;
+  --text: #3A3A3A;
+  --text-light: #888;
+  --text-muted: #BBB;
+  --border: #E8E8E8;
+  --border-soft: #F0F0F0;
+  --danger: #E87070;
+  --danger-bg: #FFF5F5;
+  --success: #6BB86B;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-lg: 18px;
+  --shadow: 0 2px 12px rgba(0,0,0,0.08);
+  --shadow-sm: 0 1px 4px rgba(0,0,0,0.06);
+  --header-h: 56px;
+  --nav-h: 60px;
+  --font: 'M PLUS Rounded 1c', 'Noto Sans JP', sans-serif;
+}
+
+/* ===== リセット ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 15px; -webkit-text-size-adjust: 100%; }
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+button { font-family: var(--font); cursor: pointer; border: none; outline: none; }
+input, select, textarea { font-family: var(--font); outline: none; }
+input[type="checkbox"] { cursor: pointer; }
+
+/* ===== ヘッダー ===== */
+#header {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  height: var(--header-h);
+  background: var(--white);
+  border-bottom: 1px solid var(--border-soft);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 16px;
+  box-shadow: 0 1px 8px rgba(0,0,0,0.06);
+}
+#header h1 {
+  font-size: 1rem; font-weight: 700; color: var(--primary);
+  letter-spacing: -0.02em;
+}
+#header-date {
+  font-size: 0.75rem; color: var(--text-light); font-weight: 500;
+}
+
+/* ===== ナビゲーション ===== */
+#nav {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
+  height: var(--nav-h);
+  background: var(--white);
+  border-top: 1px solid var(--border-soft);
+  display: flex;
+  box-shadow: 0 -2px 12px rgba(0,0,0,0.06);
+}
+.nav-btn {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 3px;
+  background: none; color: var(--text-muted);
+  font-size: 0.62rem; font-weight: 600;
+  transition: color 0.2s, background 0.2s;
+  padding: 6px 0;
+  border-top: 2px solid transparent;
+}
+.nav-btn .nav-icon { font-size: 1.25rem; line-height: 1; }
+.nav-btn.active { color: var(--primary); border-top-color: var(--primary); background: var(--primary-light); }
+
+/* ===== コンテンツエリア ===== */
+#content {
+  margin-top: var(--header-h);
+  margin-bottom: var(--nav-h);
+  min-height: calc(100vh - var(--header-h) - var(--nav-h));
+}
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* ===== カレンダー ===== */
+#calendar-controls {
+  position: sticky; top: var(--header-h); z-index: 50;
+  background: var(--white);
+  border-bottom: 1px solid var(--border-soft);
+  padding: 10px 16px;
+  display: flex; align-items: center; justify-content: space-between;
+  box-shadow: var(--shadow-sm);
+}
+.month-nav { display: flex; align-items: center; gap: 12px; }
+.month-nav button {
+  width: 32px; height: 32px; border-radius: 50%;
+  background: var(--primary-light); color: var(--primary);
+  font-size: 1rem; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.2s;
+}
+.month-nav button:active { background: var(--primary-soft); }
+#month-label { font-size: 1.1rem; font-weight: 700; color: var(--text); min-width: 100px; text-align: center; }
+#today-btn {
+  font-size: 0.75rem; font-weight: 600;
+  background: var(--primary); color: white;
+  padding: 6px 14px; border-radius: 20px;
+  transition: opacity 0.2s;
+}
+#today-btn:active { opacity: 0.8; }
+
+#calendar-list { padding: 12px 0 8px; }
+
+.day-card {
+  margin: 0 12px 10px;
+  background: var(--white);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  border: 1.5px solid var(--border-soft);
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+.day-card.today { border-color: var(--primary); border-width: 2px; }
+.day-card.closed { background: var(--past); }
+
+.day-header {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px;
+  background: var(--primary-light);
+  cursor: default;
+}
+.day-card.today .day-header { background: var(--primary); }
+.day-card.closed .day-header { background: var(--closed); }
+
+.day-num {
+  font-size: 1.6rem; font-weight: 700; line-height: 1;
+  color: var(--primary);
+  min-width: 40px; text-align: center;
+}
+.day-card.today .day-num { color: white; }
+.day-card.closed .day-num { color: var(--closed-text); }
+
+.day-info { flex: 1; }
+.day-weekday { font-size: 0.75rem; font-weight: 600; color: var(--text-light); }
+.day-card.today .day-weekday { color: rgba(255,255,255,0.8); }
+.day-card.closed .day-weekday { color: var(--closed-text); }
+
+.day-status {
+  font-size: 0.65rem; font-weight: 700;
+  padding: 2px 8px; border-radius: 20px;
+}
+.status-open { background: #D4EDDA; color: #2D7A3E; }
+.status-closed { background: var(--closed); color: var(--closed-text); }
+.status-today { background: rgba(255,255,255,0.3); color: white; }
+
+.day-body { padding: 10px 14px; }
+
+/* 予約エリア */
+.res-area { margin-bottom: 8px; }
+.res-label {
+  font-size: 0.65rem; font-weight: 700; color: var(--text-light);
+  text-transform: uppercase; letter-spacing: 0.05em;
+  margin-bottom: 4px;
+}
+.res-item {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--reservation-bg);
+  border: 1.5px solid var(--reservation-border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  margin-bottom: 4px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.res-item:active { background: #FFF3C8; }
+.res-name { font-size: 1rem; font-weight: 700; color: var(--text); flex: 1; }
+.res-detail { font-size: 0.72rem; color: var(--text-light); white-space: nowrap; }
+.res-add-btn {
+  display: flex; align-items: center; gap: 4px;
+  font-size: 0.72rem; font-weight: 600; color: var(--primary);
+  background: var(--primary-light);
+  border: 1px dashed var(--primary-soft);
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  transition: background 0.15s;
+  cursor: pointer; width: 100%;
+}
+.res-add-btn:active { background: var(--primary-soft); }
+
+/* シフトエリア */
+.shift-area { }
+.shift-period {
+  margin-bottom: 6px;
+}
+.shift-period-label {
+  font-size: 0.65rem; font-weight: 700;
+  padding: 2px 8px; border-radius: 20px; display: inline-block;
+  margin-bottom: 4px;
+}
+.shift-period-label.morning { background: var(--morning-bg); color: #3A8A3A; }
+.shift-period-label.afternoon { background: var(--afternoon-bg); color: #C05070; }
+
+.shift-tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.shift-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 0.72rem; font-weight: 600;
+  padding: 4px 8px; border-radius: 20px;
+  cursor: pointer; transition: opacity 0.15s;
+}
+.shift-tag.morning { background: var(--morning-bg); color: #2D6B2D; border: 1px solid var(--morning); }
+.shift-tag.afternoon { background: var(--afternoon-bg); color: #A03050; border: 1px solid var(--afternoon); }
+.shift-tag .tag-time { font-size: 0.62rem; opacity: 0.8; }
+.shift-tag .tag-del { font-size: 0.8rem; opacity: 0.5; margin-left: 2px; }
+.shift-add-btn {
+  font-size: 0.7rem; font-weight: 600;
+  padding: 4px 10px; border-radius: 20px; border: 1px dashed;
+  background: none; cursor: pointer; transition: background 0.15s;
+}
+.shift-add-btn.morning { color: #3A8A3A; border-color: var(--morning); }
+.shift-add-btn.afternoon { color: #A03050; border-color: var(--afternoon); }
+.shift-add-btn:active { opacity: 0.7; }
+
+/* ===== 予約詳細タブ ===== */
+#reservations-panel { padding: 12px; }
+.section-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px;
+}
+.section-title { font-size: 1rem; font-weight: 700; color: var(--text); }
+.add-btn {
+  background: var(--primary); color: white;
+  font-size: 0.78rem; font-weight: 700;
+  padding: 7px 16px; border-radius: 20px;
+  transition: opacity 0.2s;
+}
+.add-btn:active { opacity: 0.8; }
+
+.res-card {
+  background: var(--white);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 10px;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+.res-card:active { border-color: var(--primary-soft); }
+.res-card.past { background: var(--past); border-color: var(--border-soft); }
+.res-card .rc-date { font-size: 0.72rem; color: var(--text-light); margin-bottom: 4px; }
+.res-card .rc-name { font-size: 1.1rem; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+.res-card.past .rc-name { color: var(--past-text); }
+.res-card .rc-details { display: flex; gap: 12px; flex-wrap: wrap; }
+.res-card .rc-detail { font-size: 0.75rem; color: var(--text-light); }
+.rc-detail strong { color: var(--text); }
+.res-card.past .rc-detail { color: var(--text-muted); }
+
+.save-past-bar {
+  background: var(--primary-light);
+  border: 1px solid var(--primary-soft);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.save-past-bar span { font-size: 0.78rem; color: var(--primary); font-weight: 500; }
+.save-past-btn {
+  font-size: 0.75rem; font-weight: 700;
+  background: var(--primary); color: white;
+  padding: 6px 14px; border-radius: 20px;
+  white-space: nowrap;
+}
+
+/* ===== スタッフタブ ===== */
+#staff-panel { padding: 12px; }
+.staff-card {
+  background: var(--white);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 10px;
+  box-shadow: var(--shadow-sm);
+}
+.staff-name-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.staff-name { font-size: 1rem; font-weight: 700; }
+.staff-del-btn {
+  font-size: 0.72rem; color: var(--danger); background: var(--danger-bg);
+  border: 1px solid #F5CACA; border-radius: 20px; padding: 4px 10px;
+  font-weight: 600;
+}
+.shift-check-group { display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.shift-check {
+  display: flex; align-items: center; gap: 4px;
+  font-size: 0.78rem; font-weight: 500;
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 6px 10px; cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  user-select: none;
+}
+.shift-check input { width: 14px; height: 14px; accent-color: var(--primary); }
+.shift-check.morning:has(input:checked) { background: var(--morning-bg); border-color: var(--morning); }
+.shift-check.afternoon:has(input:checked) { background: var(--afternoon-bg); border-color: var(--afternoon); }
+
+.day-checks { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px; }
+.day-check-btn {
+  width: 36px; height: 36px; border-radius: 50%;
+  font-size: 0.78rem; font-weight: 700;
+  background: var(--bg); color: var(--text-light);
+  border: 1.5px solid var(--border);
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.day-check-btn.selected { background: var(--primary); color: white; border-color: var(--primary); }
+.day-check-btn.sun.selected { background: #E87070; border-color: #E87070; }
+.day-check-btn.sat.selected { background: #5B8FD6; border-color: #5B8FD6; }
+
+.wage-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.wage-label { font-size: 0.78rem; color: var(--text-light); white-space: nowrap; }
+.wage-input {
+  border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+  padding: 6px 10px; font-size: 0.9rem; width: 100px;
+  transition: border-color 0.2s;
+}
+.wage-input:focus { border-color: var(--primary); }
+.wage-unit { font-size: 0.78rem; color: var(--text-light); }
+
+.reg-btn {
+  width: 100%; padding: 10px;
+  background: var(--primary); color: white;
+  font-size: 0.88rem; font-weight: 700; border-radius: var(--radius-sm);
+  transition: opacity 0.2s;
+}
+.reg-btn:active { opacity: 0.8; }
+
+.add-staff-btn {
+  width: 100%; padding: 14px;
+  background: var(--primary-light);
+  border: 2px dashed var(--primary-soft);
+  border-radius: var(--radius);
+  font-size: 0.9rem; font-weight: 700; color: var(--primary);
+  cursor: pointer; transition: background 0.15s;
+}
+.add-staff-btn:active { background: var(--primary-soft); }
+.staff-count { font-size: 0.75rem; color: var(--text-light); text-align: center; margin-bottom: 8px; }
+
+/* ===== 使い方タブ ===== */
+#howto-panel { padding: 16px 12px; }
+.howto-section {
+  background: var(--white);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow-sm);
+}
+.howto-step-num {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border-radius: 50%;
+  background: var(--primary); color: white;
+  font-size: 0.78rem; font-weight: 700;
+  margin-right: 8px; flex-shrink: 0;
+}
+.howto-title {
+  font-size: 1rem; font-weight: 700; color: var(--primary);
+  display: flex; align-items: center; margin-bottom: 10px;
+}
+.howto-body { font-size: 0.82rem; line-height: 1.8; color: var(--text); }
+.howto-body p { margin-bottom: 8px; }
+.howto-tip {
+  background: var(--primary-light); border-left: 3px solid var(--primary);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  padding: 8px 12px; margin-top: 8px;
+  font-size: 0.78rem; color: var(--primary); font-weight: 500;
+}
+
+/* ===== 設定タブ ===== */
+#settings-panel { padding: 12px; }
+.settings-section {
+  background: var(--white);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 12px;
+  box-shadow: var(--shadow-sm);
+}
+.settings-section-title {
+  font-size: 0.88rem; font-weight: 700; color: var(--primary);
+  border-bottom: 1.5px solid var(--primary-light);
+  padding-bottom: 8px; margin-bottom: 12px;
+  display: flex; align-items: center; gap: 6px;
+}
+.settings-row {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 10px; flex-wrap: wrap;
+}
+.settings-label { font-size: 0.82rem; font-weight: 600; min-width: 80px; color: var(--text); }
+.settings-input {
+  flex: 1; border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+  padding: 8px 12px; font-size: 0.9rem;
+  transition: border-color 0.2s;
+}
+.settings-input:focus { border-color: var(--primary); }
+.settings-btn {
+  background: var(--primary); color: white;
+  font-size: 0.82rem; font-weight: 700;
+  padding: 8px 18px; border-radius: 20px; transition: opacity 0.2s;
+}
+.settings-btn:active { opacity: 0.8; }
+.settings-btn.secondary {
+  background: var(--bg); color: var(--primary);
+  border: 1.5px solid var(--primary-soft);
+}
+.settings-btn.danger { background: var(--danger); }
+
+.url-box {
+  background: var(--bg); border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm); padding: 10px 12px;
+  font-size: 0.78rem; color: var(--text-light);
+  word-break: break-all; margin-bottom: 8px;
+}
+
+.holiday-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.holiday-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: var(--danger-bg); border: 1px solid #F5CACA;
+  border-radius: 20px; padding: 4px 10px;
+  font-size: 0.75rem; font-weight: 600; color: var(--danger);
+}
+.holiday-tag button { font-size: 0.8rem; color: var(--danger); background: none; line-height: 1; }
+
+.payroll-card {
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 12px;
+  margin-bottom: 8px;
+}
+.payroll-staff-name { font-size: 0.9rem; font-weight: 700; margin-bottom: 4px; }
+.payroll-detail { font-size: 0.82rem; color: var(--text-light); }
+.payroll-amount { font-size: 1rem; font-weight: 700; color: var(--primary); margin-top: 2px; }
+
+.payroll-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.payroll-actions button { flex: 1; }
+
+.payroll-period { font-size: 0.78rem; color: var(--text-light); margin-bottom: 12px; }
+
+/* ===== モーダル ===== */
+.modal-overlay {
+  display: none; position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.4); z-index: 200;
+  align-items: flex-end; justify-content: center;
+  backdrop-filter: blur(2px);
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: var(--white);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  width: 100%; max-width: 600px;
+  max-height: 90vh; overflow-y: auto;
+  padding: 0 0 24px;
+  animation: slideUp 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.modal-handle {
+  width: 40px; height: 4px; border-radius: 2px;
+  background: var(--border); margin: 12px auto 0;
+}
+.modal-header {
+  padding: 12px 16px 10px;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid var(--border-soft);
+}
+.modal-title { font-size: 1rem; font-weight: 700; }
+.modal-close {
+  width: 30px; height: 30px; border-radius: 50%;
+  background: var(--bg); font-size: 1rem;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-light);
+}
+.modal-body { padding: 16px; }
+.form-group { margin-bottom: 14px; }
+.form-label { font-size: 0.78rem; font-weight: 600; color: var(--text-light); margin-bottom: 4px; display: block; }
+.form-input {
+  width: 100%; border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+  padding: 10px 12px; font-size: 0.95rem; background: var(--white);
+  transition: border-color 0.2s;
+}
+.form-input:focus { border-color: var(--primary); }
+.form-row { display: flex; gap: 10px; }
+.form-row .form-group { flex: 1; }
+.modal-footer {
+  padding: 0 16px; display: flex; gap: 10px;
+}
+.btn-primary {
+  flex: 1; padding: 12px; background: var(--primary); color: white;
+  font-size: 0.9rem; font-weight: 700; border-radius: var(--radius-sm);
+  transition: opacity 0.2s;
+}
+.btn-primary:active { opacity: 0.8; }
+.btn-secondary {
+  flex: 1; padding: 12px; background: var(--bg); color: var(--text);
+  font-size: 0.9rem; font-weight: 600; border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+}
+.btn-danger {
+  padding: 10px 20px; background: var(--danger); color: white;
+  font-size: 0.85rem; font-weight: 700; border-radius: var(--radius-sm);
+  transition: opacity 0.2s;
+}
+.btn-danger:active { opacity: 0.8; }
+
+/* ===== PINロック画面 ===== */
+#pin-screen {
+  display: none; position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: var(--white); z-index: 300;
+  flex-direction: column; align-items: center; justify-content: center;
+  padding: 40px 24px;
+}
+#pin-screen.show { display: flex; }
+#pin-screen h2 { font-size: 1.2rem; font-weight: 700; margin-bottom: 8px; color: var(--text); }
+#pin-screen p { font-size: 0.82rem; color: var(--text-light); margin-bottom: 30px; text-align: center; }
+#pin-dots { display: flex; gap: 16px; margin-bottom: 30px; }
+.pin-dot {
+  width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid var(--border); background: var(--bg);
+  transition: background 0.2s, border-color 0.2s;
+}
+.pin-dot.filled { background: var(--primary); border-color: var(--primary); }
+#pin-keypad { display: grid; grid-template-columns: repeat(3, 72px); gap: 12px; }
+.pin-key {
+  width: 72px; height: 72px; border-radius: 50%;
+  font-size: 1.3rem; font-weight: 600;
+  background: var(--bg); border: 1.5px solid var(--border);
+  transition: background 0.15s;
+}
+.pin-key:active { background: var(--primary-soft); }
+.pin-key.del { font-size: 1.1rem; }
+#pin-error { color: var(--danger); font-size: 0.82rem; min-height: 20px; margin-top: 12px; }
+
+/* ===== ローディング ===== */
+#loading {
+  display: none; position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(255,255,255,0.8); z-index: 400;
+  align-items: center; justify-content: center;
+  flex-direction: column; gap: 12px;
+}
+#loading.show { display: flex; }
+.spinner {
+  width: 36px; height: 36px;
+  border: 3px solid var(--primary-light);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+#loading p { font-size: 0.82rem; color: var(--text-light); }
+
+/* ===== トースト通知 ===== */
+#toast {
+  position: fixed; bottom: calc(var(--nav-h) + 12px); left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: #333; color: white;
+  padding: 10px 20px; border-radius: 20px;
+  font-size: 0.82rem; font-weight: 500;
+  opacity: 0; transition: opacity 0.3s, transform 0.3s;
+  z-index: 500; pointer-events: none; white-space: nowrap;
+  max-width: 80vw;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ===== セットアップ画面 ===== */
+#setup-screen {
+  display: none; position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: linear-gradient(135deg, #EBF2FF 0%, #FFF8F0 100%);
+  z-index: 350;
+  align-items: center; justify-content: center;
+  padding: 24px;
+}
+#setup-screen.show { display: flex; }
+.setup-card {
+  background: white; border-radius: var(--radius-lg);
+  padding: 28px 24px; width: 100%; max-width: 480px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+}
+.setup-logo { font-size: 2rem; text-align: center; margin-bottom: 4px; }
+.setup-title { font-size: 1.1rem; font-weight: 700; text-align: center; color: var(--primary); margin-bottom: 4px; }
+.setup-subtitle { font-size: 0.78rem; color: var(--text-light); text-align: center; margin-bottom: 24px; }
+.setup-step { margin-bottom: 20px; }
+.setup-step-title {
+  font-size: 0.88rem; font-weight: 700; color: var(--text);
+  display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+}
+.setup-step-badge {
+  background: var(--primary); color: white;
+  width: 20px; height: 20px; border-radius: 50%;
+  font-size: 0.7rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.setup-input {
+  width: 100%; border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+  padding: 10px 12px; font-size: 0.9rem; margin-bottom: 4px;
+  transition: border-color 0.2s;
+}
+.setup-input:focus { border-color: var(--primary); }
+.setup-hint { font-size: 0.72rem; color: var(--text-light); line-height: 1.6; }
+.setup-btn {
+  width: 100%; padding: 13px;
+  background: var(--primary); color: white;
+  font-size: 0.95rem; font-weight: 700; border-radius: var(--radius-sm);
+  margin-top: 4px; transition: opacity 0.2s;
+}
+.setup-btn:active { opacity: 0.8; }
+
+/* ===== レスポンシブ ===== */
+@media (min-width: 600px) {
+  .day-card { margin: 0 20px 12px; }
+  #reservations-panel, #staff-panel, #howto-panel, #settings-panel { padding: 16px 20px; }
+  .modal { border-radius: var(--radius-lg); bottom: auto; max-height: 80vh; margin: auto; }
+  .modal-overlay { align-items: center; }
+}
+
+/* ===== 空状態 ===== */
+.empty-state {
+  text-align: center; padding: 40px 20px; color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.empty-state .empty-icon { font-size: 2.5rem; margin-bottom: 12px; }
+
+/* ===== その他 ===== */
+.divider { height: 1px; background: var(--border-soft); margin: 12px 0; }
+</style>
+</head>
+<body>
+
+<!-- セットアップ画面は不要になったため削除 -->
+
+<!-- ===== PINロック画面 ===== -->
+<div id="pin-screen">
+  <h2>🔒 設定ページ</h2>
+  <p>4桁のPINを入力してください</p>
+  <div id="pin-dots">
+    <div class="pin-dot" id="pd0"></div>
+    <div class="pin-dot" id="pd1"></div>
+    <div class="pin-dot" id="pd2"></div>
+    <div class="pin-dot" id="pd3"></div>
+  </div>
+  <div id="pin-keypad">
+    <button class="pin-key" onclick="pinInput('1')">1</button>
+    <button class="pin-key" onclick="pinInput('2')">2</button>
+    <button class="pin-key" onclick="pinInput('3')">3</button>
+    <button class="pin-key" onclick="pinInput('4')">4</button>
+    <button class="pin-key" onclick="pinInput('5')">5</button>
+    <button class="pin-key" onclick="pinInput('6')">6</button>
+    <button class="pin-key" onclick="pinInput('7')">7</button>
+    <button class="pin-key" onclick="pinInput('8')">8</button>
+    <button class="pin-key" onclick="pinInput('9')">9</button>
+    <button class="pin-key" onclick="pinCancel()">✕</button>
+    <button class="pin-key" onclick="pinInput('0')">0</button>
+    <button class="pin-key del" onclick="pinDelete()">⌫</button>
+  </div>
+  <div id="pin-error"></div>
+</div>
+
+<!-- ===== ローディング ===== -->
+<div id="loading">
+  <div class="spinner"></div>
+  <p>読み込み中...</p>
+</div>
+
+<!-- ===== トースト ===== -->
+<div id="toast"></div>
+
+<!-- ===== ヘッダー ===== -->
+<div id="header">
+  <h1>🍽️ すぎや 管理</h1>
+  <div id="header-date"></div>
+</div>
+
+<!-- ===== コンテンツ ===== -->
+<div id="content">
+
+  <!-- カレンダー -->
+  <div id="calendar-panel" class="tab-panel active">
+    <div id="calendar-controls">
+      <div class="month-nav">
+        <button onclick="changeMonth(-1)">‹</button>
+        <div id="month-label">2026年2月</div>
+        <button onclick="changeMonth(1)">›</button>
+      </div>
+      <button id="today-btn" onclick="goToday()">今日</button>
+    </div>
+    <div id="calendar-list"></div>
+  </div>
+
+  <!-- 予約詳細 -->
+  <div id="reservations-panel" class="tab-panel">
+    <div class="section-header">
+      <div class="section-title">📋 予約一覧</div>
+      <button class="add-btn" onclick="openAddReservation()">＋ 新規予約</button>
+    </div>
+    <div id="save-past-bar" class="save-past-bar" style="display:none">
+      <span>⏰ 過去の予約があります</span>
+      <button class="save-past-btn" onclick="savePastReservations()">📊 保存して消去</button>
+    </div>
+    <div id="reservations-list"></div>
+  </div>
+
+  <!-- スタッフ -->
+  <div id="staff-panel" class="tab-panel">
+    <div class="section-header">
+      <div class="section-title">👥 スタッフ管理</div>
+    </div>
+    <div class="staff-count" id="staff-count">登録: 0 / 10名</div>
+    <div id="staff-list"></div>
+    <button class="add-staff-btn" onclick="addNewStaff()" id="add-staff-btn">＋ スタッフを追加</button>
+  </div>
+
+  <!-- 使い方 -->
+  <div id="howto-panel" class="tab-panel">
+    <div style="font-size:1.1rem;font-weight:700;color:var(--primary);margin-bottom:14px;padding:0 4px;">
+      📖 使い方ガイド
+    </div>
+
+    <div class="howto-section">
+      <div class="howto-title"><span class="howto-step-num">1</span>アプリを開いたら</div>
+      <div class="howto-body">
+        <p>アプリを開くと <strong>今日の日付</strong> が自動的に表示されます。画面を上下にスクロールして、他の日付を確認できます。</p>
+        <p>月を切り替えるには、上の「‹」「›」ボタンをタップしてください。「今日」ボタンで今日の日付に戻れます。</p>
+      </div>
+      <div class="howto-tip">💡 このアプリはスマートフォン・タブレット・パソコンのどれからでも同じデータが見られます</div>
+    </div>
+
+    <div class="howto-section">
+      <div class="howto-title"><span class="howto-step-num">2</span>予約を登録する</div>
+      <div class="howto-body">
+        <p><strong>方法①:</strong> カレンダーで予約を入れたい日を見つけ、「＋ 予約追加」をタップします。</p>
+        <p><strong>方法②:</strong> 下のメニューから「予約詳細」を開き、「＋ 新規予約」をタップします。</p>
+        <p>名前・人数・時間・電話番号を入力して「登録」を押すと保存されます。</p>
+      </div>
+      <div class="howto-tip">💡 登録した予約はカレンダーに「◯◯様」と表示されます</div>
+    </div>
+
+    <div class="howto-section">
+      <div class="howto-title"><span class="howto-step-num">3</span>シフトを登録・削除する</div>
+      <div class="howto-body">
+        <p>カレンダーの各日付に「午前シフト」「午後シフト」のボタンがあります。</p>
+        <p>「＋ 午前追加」「＋ 午後追加」をタップするとスタッフ選択画面が開きます。</p>
+        <p>表示されているスタッフ名をタップすると <strong>時間の編集</strong> や <strong>削除</strong> ができます。</p>
+      </div>
+      <div class="howto-tip">💡 スタッフのレギュラーシフトは登録日から自動で表示されます</div>
+    </div>
+
+    <div class="howto-section">
+      <div class="howto-title"><span class="howto-step-num">4</span>スタッフを登録する</div>
+      <div class="howto-body">
+        <p>下のメニューから「スタッフ」を開き「＋ スタッフを追加」をタップします。</p>
+        <p>名前・出勤時間帯（午前/午後）・出勤曜日を選んで「登録」を押します。</p>
+        <p>登録した日から自動でカレンダーにシフトが反映されます。</p>
+      </div>
+      <div class="howto-tip">💡 スタッフは最大10名まで登録できます</div>
+    </div>
+
+    <div class="howto-section">
+      <div class="howto-title"><span class="howto-step-num">5</span>定休日を設定する</div>
+      <div class="howto-body">
+        <p>下のメニューから「設定」を開きます（PINが設定されている場合は入力）。</p>
+        <p>「定休日設定」で曜日または特定の日付を選んで「追加」ボタンを押します。</p>
+        <p>設定した定休日はカレンダーで「休業」と表示されます。</p>
+      </div>
+    </div>
+
+    <div class="howto-section">
+      <div class="howto-title"><span class="howto-step-num">6</span>複数人でアプリを共有する</div>
+      <div class="howto-body">
+        <p>「設定」タブを開くと <strong>このアプリのURL</strong> が表示されています。</p>
+        <p>URLをコピーして、LINEやメールでスタッフに送るだけで共有完了です。</p>
+        <p>受け取った人はそのURLをブラウザで開くだけで使えます。アプリのインストールは不要です。</p>
+      </div>
+      <div class="howto-tip">💡 URLを知っている人だけがアクセスできます。大切に管理してください</div>
+    </div>
+
+    <div class="howto-section">
+      <div class="howto-title"><span class="howto-step-num">7</span>過去の予約をスプレッドシートに保存する</div>
+      <div class="howto-body">
+        <p>「予約詳細」タブを開くと、過去の予約はグレーで表示されています。</p>
+        <p>画面上部の「📊 保存して消去」をタップすると、Googleスプレッドシートに保存されてアプリ上から消えます。</p>
+        <p>スプレッドシートにはずっと残るので、後から確認できます。</p>
+      </div>
+    </div>
+
+    <div class="howto-section">
+      <div class="howto-title"><span class="howto-step-num">8</span>給与集計を確認・コピーする</div>
+      <div class="howto-body">
+        <p>「設定」タブの「給与集計」欄で対象年月を選ぶと集計が表示されます。</p>
+        <p>「📋 コピー」ボタンで集計結果をコピーして、LINEやメモ帳に貼り付けられます。</p>
+        <p>「📊 スプレッドシートに保存」で記録として残すことができます。</p>
+      </div>
+      <div class="howto-tip">💡 集計期間は設定した締め日に基づいて自動計算されます</div>
+    </div>
+  </div>
+
+  <!-- 設定 -->
+  <div id="settings-panel" class="tab-panel">
+
+    <!-- 共有設定 -->
+    <div class="settings-section">
+      <div class="settings-section-title">🔗 共有・アプリURL</div>
+      <div class="url-box" id="app-url-box">このページのURLをコピーして共有してください</div>
+      <div style="display:flex;gap:8px;">
+        <button class="settings-btn" onclick="copyAppUrl()">📋 URLをコピー</button>
+        <button class="settings-btn secondary" onclick="showShareGuide()">共有の仕方</button>
+      </div>
+    </div>
+
+    <!-- GAS URL設定 -->
+    <div class="settings-section">
+      <div class="settings-section-title">⚙️ Google Apps Script 設定</div>
+      <div style="font-size:0.78rem;color:var(--text-light);margin-bottom:8px;line-height:1.7">
+        ✅ GAS URLはindex.htmlに直接記入済みです。<br>
+        URLを変更する場合は下に入力して「保存」してください。<br>
+        <span style="color:var(--danger)">※ このブラウザのみ反映。全員に反映するにはindex.htmlを再編集してください。</span>
+      </div>
+      <div class="settings-row">
+        <input type="url" class="settings-input" id="gas-url-setting" placeholder="GAS Web App URL">
+      </div>
+      <button class="settings-btn" onclick="saveGasUrl()">このブラウザのみ変更</button>
+    </div>
+
+    <!-- 定休日設定 -->
+    <div class="settings-section">
+      <div class="settings-section-title">🚫 定休日設定</div>
+      <div id="holiday-tags" class="holiday-tags"></div>
+      <div class="settings-row">
+        <select class="settings-input" id="holiday-type" style="flex:none;width:80px">
+          <option value="曜日">曜日</option>
+          <option value="特定日">特定日</option>
+        </select>
+        <select class="settings-input" id="holiday-weekday" style="flex:none;width:70px">
+          <option>月</option><option>火</option><option>水</option>
+          <option>木</option><option>金</option><option>土</option><option>日</option>
+        </select>
+        <input type="date" class="settings-input" id="holiday-date" style="display:none;flex:1">
+        <button class="settings-btn" onclick="addHoliday()">追加</button>
+      </div>
+    </div>
+
+    <!-- 締め日設定 -->
+    <div class="settings-section">
+      <div class="settings-section-title">📅 締め日設定</div>
+      <div class="settings-row">
+        <span class="settings-label">毎月</span>
+        <input type="number" class="settings-input" id="closing-day" min="1" max="31" placeholder="25" style="max-width:80px">
+        <span class="settings-label">日締め</span>
+        <button class="settings-btn" onclick="saveClosingDay()">保存</button>
+      </div>
+    </div>
+
+    <!-- 給与集計 -->
+    <div class="settings-section">
+      <div class="settings-section-title">💰 給与集計</div>
+      <div class="settings-row">
+        <input type="number" class="settings-input" id="payroll-year" style="max-width:90px" min="2020" max="2099">
+        <span style="font-size:0.85rem">年</span>
+        <select class="settings-input" id="payroll-month" style="max-width:70px">
+          <option value="1">1月</option><option value="2">2月</option><option value="3">3月</option>
+          <option value="4">4月</option><option value="5">5月</option><option value="6">6月</option>
+          <option value="7">7月</option><option value="8">8月</option><option value="9">9月</option>
+          <option value="10">10月</option><option value="11">11月</option><option value="12">12月</option>
+        </select>
+        <button class="settings-btn" onclick="calcPayroll()">集計</button>
+      </div>
+      <div id="payroll-result"></div>
+      <div class="payroll-actions" id="payroll-actions" style="display:none">
+        <button class="settings-btn" onclick="copyPayroll()">📋 コピー</button>
+        <button class="settings-btn secondary" onclick="savePayrollToSheet()">📊 スプレッドシートに保存</button>
+      </div>
+    </div>
+
+    <!-- PINロック設定 -->
+    <div class="settings-section">
+      <div class="settings-section-title">🔒 設定ページのPINロック</div>
+      <div class="settings-row">
+        <input type="password" class="settings-input" id="pin-setting" maxlength="4"
+          placeholder="4桁のPIN（空欄=ロックなし）" style="max-width:200px" inputmode="numeric">
+        <button class="settings-btn" onclick="savePin()">保存</button>
+      </div>
+      <div style="font-size:0.75rem;color:var(--text-light);margin-top:4px">
+        空欄にすると誰でも設定ページを開けます
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ===== ナビゲーション ===== -->
+<nav id="nav">
+  <button class="nav-btn active" onclick="switchTab('calendar', this)">
+    <span class="nav-icon">📅</span>カレンダー
+  </button>
+  <button class="nav-btn" onclick="switchTab('reservations', this)">
+    <span class="nav-icon">📋</span>予約詳細
+  </button>
+  <button class="nav-btn" onclick="switchTab('staff', this)">
+    <span class="nav-icon">👥</span>スタッフ
+  </button>
+  <button class="nav-btn" onclick="switchTab('howto', this)">
+    <span class="nav-icon">📖</span>使い方
+  </button>
+  <button class="nav-btn" onclick="requestSettings(this)">
+    <span class="nav-icon">⚙️</span>設定
+  </button>
+</nav>
+
+<!-- ===== モーダル：予約フォーム ===== -->
+<div class="modal-overlay" id="res-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <div class="modal-title" id="res-modal-title">新規予約</div>
+      <button class="modal-close" onclick="closeModal('res-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="res-edit-id">
+      <div class="form-group">
+        <label class="form-label">日付 *</label>
+        <input type="date" class="form-input" id="res-date">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">お名前 *</label>
+          <input type="text" class="form-input" id="res-name" placeholder="田中">
+        </div>
+        <div class="form-group">
+          <label class="form-label">人数 *</label>
+          <input type="number" class="form-input" id="res-count" placeholder="2" min="1">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">時間 *</label>
+          <input type="time" class="form-input" id="res-time">
+        </div>
+        <div class="form-group">
+          <label class="form-label">電話番号 *</label>
+          <input type="tel" class="form-input" id="res-phone" placeholder="090-0000-0000">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">備考</label>
+        <textarea class="form-input" id="res-memo" rows="2" placeholder="アレルギー、席の希望など"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="closeModal('res-modal')">キャンセル</button>
+      <button class="btn-primary" onclick="submitReservation()">登録</button>
+    </div>
+    <div style="height:8px"></div>
+    <div style="padding:0 16px" id="res-delete-area"></div>
+    <div style="height:8px"></div>
+  </div>
+</div>
+
+<!-- ===== モーダル：シフト追加 ===== -->
+<div class="modal-overlay" id="shift-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <div class="modal-title" id="shift-modal-title">シフト追加</div>
+      <button class="modal-close" onclick="closeModal('shift-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="shift-date">
+      <input type="hidden" id="shift-period">
+      <div id="shift-staff-list" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== モーダル：シフト時間編集 ===== -->
+<div class="modal-overlay" id="shift-edit-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <div class="modal-title" id="shift-edit-title">シフト時間編集</div>
+      <button class="modal-close" onclick="closeModal('shift-edit-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="se-date">
+      <input type="hidden" id="se-staff-id">
+      <input type="hidden" id="se-period">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">開始時間</label>
+          <input type="time" class="form-input" id="se-start">
+        </div>
+        <div class="form-group">
+          <label class="form-label">終了時間</label>
+          <input type="time" class="form-input" id="se-end">
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-danger" onclick="deleteShiftFromModal()">削除</button>
+      <button class="btn-primary" onclick="saveShiftTime()">保存</button>
+    </div>
+    <div style="height:8px"></div>
+  </div>
+</div>
+
+<!-- ===== モーダル：カレンダーからスタッフ新規登録 ===== -->
+<div class="modal-overlay" id="cal-staff-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <div class="modal-title">👤 スタッフ新規登録</div>
+      <button class="modal-close" onclick="closeModal('cal-staff-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">氏名 *</label>
+        <input type="text" class="form-input" id="cs-name" placeholder="例：田中">
+      </div>
+      <div class="form-group">
+        <label class="form-label">シフト時間帯</label>
+        <div class="shift-check-group">
+          <label class="shift-check morning">
+            <input type="checkbox" id="cs-morning"> ☀️ 午前（11:00〜14:00）
+          </label>
+          <label class="shift-check afternoon">
+            <input type="checkbox" id="cs-afternoon"> 🌙 午後（17:00〜22:00）
+          </label>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">出勤曜日</label>
+        <div class="day-checks" id="cs-days">
+          <button class="day-check-btn" onclick="toggleDay(this)">月</button>
+          <button class="day-check-btn" onclick="toggleDay(this)">火</button>
+          <button class="day-check-btn" onclick="toggleDay(this)">水</button>
+          <button class="day-check-btn" onclick="toggleDay(this)">木</button>
+          <button class="day-check-btn" onclick="toggleDay(this)">金</button>
+          <button class="day-check-btn sat" onclick="toggleDay(this)">土</button>
+          <button class="day-check-btn sun" onclick="toggleDay(this)">日</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="closeModal('cal-staff-modal')">キャンセル</button>
+      <button class="btn-primary" onclick="submitCalStaff()">登録してカレンダーに反映</button>
+    </div>
+    <div style="height:8px"></div>
+  </div>
+</div>
+
+<!-- ===== モーダル：共有ガイド ===== -->
+<div class="modal-overlay" id="share-modal">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <div class="modal-title">共有の仕方</div>
+      <button class="modal-close" onclick="closeModal('share-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:0.85rem;line-height:1.9;color:var(--text)">
+        <p style="margin-bottom:12px">このアプリはURLを知っている全員が同じデータを見られます。</p>
+        <p><strong>① URLをコピー</strong><br>設定ページの「URLをコピー」ボタンを押します</p>
+        <br>
+        <p><strong>② LINEやメールで送る</strong><br>コピーしたURLをスタッフにLINEやメールで送ります</p>
+        <br>
+        <p><strong>③ ブラウザで開く</strong><br>受け取った人はURLをタップするだけで使えます<br>アプリのインストールは不要です</p>
+        <br>
+        <div class="howto-tip">💡 スマートフォンの場合、ブラウザの「ホーム画面に追加」でアイコンとして保存できます</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// アプリ状態管理
+// ============================================================
+const App = {
+  gasUrl: '',
+  currentYear: new Date().getFullYear(),
+  currentMonth: new Date().getMonth() + 1,
+  todayStr: '',
+  calendarData: {},
+  staff: [],
+  settings: {},
+  holidays: [],
+  payrollData: null,
+  pinBuffer: '',
+  pinTarget: null, // 'settings' or null
+};
+
+// ============================================================
+// 初期化
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+  const today = new Date();
+  App.todayStr = formatDate(today);
+  document.getElementById('header-date').textContent =
+    `${today.getMonth()+1}月${today.getDate()}日（${['日','月','火','水','木','金','土'][today.getDay()]}）`;
+
+  // GAS URLをHTMLに埋め込まれた定数から読み込む
+  App.gasUrl = (typeof GAS_URL !== 'undefined' && GAS_URL !== 'ここにGASのURLを貼り付ける')
+    ? GAS_URL
+    : (localStorage.getItem('gasUrl') || '');
+
+  if (!App.gasUrl) {
+    showToast('❌ GAS URLが設定されていません。index.htmlを編集してください。', 6000);
+    return;
+  }
+
+  document.getElementById('gas-url-setting').value = App.gasUrl;
+  initApp();
+});
+
+async function initApp() {
+  showLoading(true);
+  try {
+    // スタッフ読み込み
+    await loadStaff();
+    // 設定読み込み
+    await loadSettings();
+    // カレンダー表示
+    await renderCalendar();
+    // 予約一覧
+    await renderReservationsList();
+  } catch(e) {
+    console.error(e);
+    showToast('接続エラー。GAS URLを確認してください', 4000);
+  }
+  showLoading(false);
+}
+
+// completeSetup は削除（GAS URLはHTMLに直接埋め込み）
+
+// ============================================================
+// API通信（JSONP方式 - CORS問題を回避）
+// GASはCORSヘッダーを返せないため、scriptタグを使うJSONP方式で通信する
+// ============================================================
+function callGas(params) {
+  return new Promise((resolve, reject) => {
+    if (!App.gasUrl) { reject(new Error('GAS URLが設定されていません')); return; }
+
+    // ユニークなコールバック名を生成
+    const cbName = 'gasCallback_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+
+    // タイムアウト（30秒）
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('タイムアウト：GASの応答がありません'));
+    }, 30000);
+
+    // コールバック関数をグローバルに登録
+    window[cbName] = function(data) {
+      cleanup();
+      if (data.success) {
+        resolve(data);
+      } else {
+        reject(new Error(data.error || '不明なエラー'));
+      }
+    };
+
+    function cleanup() {
+      clearTimeout(timer);
+      delete window[cbName];
+      if (script && script.parentNode) script.parentNode.removeChild(script);
+    }
+
+    // scriptタグを動的に生成してGASのURLを呼び出す
+    const payload = encodeURIComponent(JSON.stringify(params));
+    const url     = App.gasUrl + '?callback=' + cbName + '&payload=' + payload;
+    const script  = document.createElement('script');
+    script.src    = url;
+    script.onerror = function() {
+      cleanup();
+      reject(new Error('GASへの接続に失敗しました。URLを確認してください。'));
+    };
+    document.head.appendChild(script);
+  });
+}
+
+// ============================================================
+// カレンダー
+// ============================================================
+async function renderCalendar() {
+  document.getElementById('month-label').textContent =
+    `${App.currentYear}年${App.currentMonth}月`;
+
+  showLoading(true);
+  try {
+    const data = await callGas({
+      action: 'getCalendar',
+      year: App.currentYear,
+      month: App.currentMonth
+    });
+
+    App.calendarData = {
+      reservations: data.reservations || [],
+      shifts: data.shifts || [],
+      holidays: data.holidays || []
+    };
+
+    buildCalendarDOM();
+    scrollToToday();
+  } catch(e) {
+    console.error(e);
+    showToast('カレンダーの読み込みに失敗しました');
+  }
+  showLoading(false);
+}
+
+function buildCalendarDOM() {
+  const container = document.getElementById('calendar-list');
+  container.innerHTML = '';
+
+  const daysInMonth = new Date(App.currentYear, App.currentMonth, 0).getDate();
+  const today = App.todayStr;
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${App.currentYear}-${String(App.currentMonth).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const dateObj = new Date(dateStr + 'T00:00:00');
+    const dayNames = ['日','月','火','水','木','金','土'];
+    const dayName = dayNames[dateObj.getDay()];
+    const isToday = dateStr === today;
+    const isClosed = isHolidayDate(dateStr, dateObj.getDay());
+    const isPast = dateStr < today;
+
+    const card = document.createElement('div');
+    card.className = `day-card${isToday ? ' today' : ''}${isClosed ? ' closed' : ''}`;
+    card.id = `day-${dateStr}`;
+
+    // ヘッダー
+    const statusClass = isToday ? 'status-today' : (isClosed ? 'status-closed' : 'status-open');
+    const statusText = isClosed ? '休業' : '営業';
+    card.innerHTML = `
+      <div class="day-header">
+        <div class="day-num">${d}</div>
+        <div class="day-info">
+          <div class="day-weekday">${dayName}曜日</div>
+        </div>
+        <span class="day-status ${statusClass}">${statusText}</span>
+      </div>
+      <div class="day-body" id="body-${dateStr}"></div>
+    `;
+
+    container.appendChild(card);
+    buildDayBody(dateStr, isClosed, isPast);
+  }
+}
+
+function buildDayBody(dateStr, isClosed, isPast) {
+  const body = document.getElementById(`body-${dateStr}`);
+  if (!body) return;
+  body.innerHTML = '';
+
+  const reservations = App.calendarData.reservations.filter(r => r.date === dateStr);
+  const shifts = App.calendarData.shifts.filter(s => s.date === dateStr);
+  const morningShifts = shifts.filter(s => s.period === 'morning');
+  const afternoonShifts = shifts.filter(s => s.period === 'afternoon');
+
+  // 予約エリア
+  const resDiv = document.createElement('div');
+  resDiv.className = 'res-area';
+  if (reservations.length > 0) {
+    resDiv.innerHTML = '<div class="res-label">予約</div>';
+    reservations.forEach(r => {
+      const item = document.createElement('div');
+      item.className = 'res-item';
+      item.innerHTML = `
+        <div class="res-name">${r.name}様</div>
+        <div class="res-detail">${r.count}名 ${r.time}</div>
+        <div style="font-size:0.8rem;color:var(--text-muted)">›</div>
+      `;
+      item.onclick = () => openEditReservation(r);
+      resDiv.appendChild(item);
+    });
+  }
+  const addResBtn = document.createElement('button');
+  addResBtn.className = 'res-add-btn';
+  addResBtn.innerHTML = '＋ 予約追加';
+  addResBtn.onclick = () => openAddReservation(dateStr);
+  resDiv.appendChild(addResBtn);
+  body.appendChild(resDiv);
+
+  // シフトエリア
+  const shiftDiv = document.createElement('div');
+  shiftDiv.className = 'shift-area';
+
+  // 午前
+  const morningDiv = document.createElement('div');
+  morningDiv.className = 'shift-period';
+  morningDiv.innerHTML = '<span class="shift-period-label morning">☀️ 午前 11:00〜14:00</span>';
+  const morningTags = document.createElement('div');
+  morningTags.className = 'shift-tags';
+  morningShifts.forEach(s => {
+    const tag = createShiftTag(s, 'morning', dateStr);
+    morningTags.appendChild(tag);
+  });
+  const addMorningBtn = document.createElement('button');
+  addMorningBtn.className = 'shift-add-btn morning';
+  addMorningBtn.textContent = '＋ 午前追加';
+  addMorningBtn.onclick = () => openShiftModal(dateStr, 'morning');
+  morningTags.appendChild(addMorningBtn);
+  morningDiv.appendChild(morningTags);
+  shiftDiv.appendChild(morningDiv);
+
+  // 午後
+  const afternoonDiv = document.createElement('div');
+  afternoonDiv.className = 'shift-period';
+  afternoonDiv.innerHTML = '<span class="shift-period-label afternoon">🌙 午後 17:00〜22:00</span>';
+  const afternoonTags = document.createElement('div');
+  afternoonTags.className = 'shift-tags';
+  afternoonShifts.forEach(s => {
+    const tag = createShiftTag(s, 'afternoon', dateStr);
+    afternoonTags.appendChild(tag);
+  });
+  const addAfternoonBtn = document.createElement('button');
+  addAfternoonBtn.className = 'shift-add-btn afternoon';
+  addAfternoonBtn.textContent = '＋ 午後追加';
+  addAfternoonBtn.onclick = () => openShiftModal(dateStr, 'afternoon');
+  afternoonTags.appendChild(addAfternoonBtn);
+  afternoonDiv.appendChild(afternoonTags);
+  shiftDiv.appendChild(afternoonDiv);
+
+  // スタッフ新規登録ボタン（カレンダー上から直接追加）
+  const addStaffFromCalBtn = document.createElement('button');
+  addStaffFromCalBtn.style.cssText = `
+    margin-top:8px; width:100%; padding:7px 10px;
+    background:none; border:1px dashed var(--border);
+    border-radius:var(--radius-sm); font-size:0.72rem;
+    font-weight:600; color:var(--text-light);
+    cursor:pointer; font-family:var(--font);
+    transition:background 0.15s;
+  `;
+  addStaffFromCalBtn.textContent = '👤 新しいスタッフを登録する';
+  addStaffFromCalBtn.onclick = () => openCalStaffModal();
+  shiftDiv.appendChild(addStaffFromCalBtn);
+
+  body.appendChild(shiftDiv);
+}
+
+function createShiftTag(shift, period, dateStr) {
+  const tag = document.createElement('div');
+  tag.className = `shift-tag ${period}`;
+  tag.innerHTML = `
+    ${shift.staffName}
+    <span class="tag-time">${shift.startTime}〜${shift.endTime}</span>
+    <span class="tag-del">…</span>
+  `;
+  tag.onclick = () => openShiftEdit(dateStr, shift);
+  return tag;
+}
+
+function isHolidayDate(dateStr, dayOfWeek) {
+  const dayNames = ['日','月','火','水','木','金','土'];
+  const holidays = App.calendarData.holidays || App.holidays || [];
+  return holidays.some(h => {
+    if (h.type === '曜日') return h.value === dayNames[dayOfWeek];
+    if (h.type === '特定日') return h.value === dateStr;
+    return false;
+  });
+}
+
+function scrollToToday() {
+  const el = document.getElementById(`day-${App.todayStr}`);
+  if (el) {
+    setTimeout(() => {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 100);
+  }
+}
+
+function changeMonth(delta) {
+  App.currentMonth += delta;
+  if (App.currentMonth > 12) { App.currentMonth = 1; App.currentYear++; }
+  if (App.currentMonth < 1) { App.currentMonth = 12; App.currentYear--; }
+  renderCalendar();
+}
+
+function goToday() {
+  const today = new Date();
+  App.currentYear = today.getFullYear();
+  App.currentMonth = today.getMonth() + 1;
+  renderCalendar();
+}
+
+// ============================================================
+// 予約フォーム
+// ============================================================
+function openAddReservation(dateStr) {
+  document.getElementById('res-modal-title').textContent = '新規予約';
+  document.getElementById('res-edit-id').value = '';
+  document.getElementById('res-date').value = dateStr || App.todayStr;
+  document.getElementById('res-name').value = '';
+  document.getElementById('res-count').value = '';
+  document.getElementById('res-time').value = '';
+  document.getElementById('res-phone').value = '';
+  document.getElementById('res-memo').value = '';
+  document.getElementById('res-delete-area').innerHTML = '';
+  openModal('res-modal');
+}
+
+function openEditReservation(r) {
+  document.getElementById('res-modal-title').textContent = '予約編集';
+  document.getElementById('res-edit-id').value = r.id;
+  document.getElementById('res-date').value = r.date;
+  document.getElementById('res-name').value = r.name;
+  document.getElementById('res-count').value = r.count;
+  document.getElementById('res-time').value = r.time;
+  document.getElementById('res-phone').value = r.phone || '';
+  document.getElementById('res-memo').value = r.memo || '';
+  document.getElementById('res-delete-area').innerHTML = `
+    <button class="btn-danger" style="width:100%" onclick="deleteReservation('${r.id}')">🗑️ この予約を削除</button>
+  `;
+  openModal('res-modal');
+}
+
+async function submitReservation() {
+  const id = document.getElementById('res-edit-id').value;
+  const date = document.getElementById('res-date').value;
+  const name = document.getElementById('res-name').value.trim();
+  const count = document.getElementById('res-count').value;
+  const time = document.getElementById('res-time').value;
+  const phone = document.getElementById('res-phone').value.trim();
+  const memo = document.getElementById('res-memo').value.trim();
+
+  if (!date || !name || !count || !time || !phone) {
+    showToast('必須項目を入力してください');
+    return;
+  }
+
+  showLoading(true);
+  try {
+    if (id) {
+      await callGas({ action: 'editReservation', id, date, name, count, time, phone, memo });
+      showToast('予約を更新しました');
+    } else {
+      await callGas({ action: 'addReservation', date, name, count, time, phone, memo });
+      showToast('予約を登録しました');
+    }
+    closeModal('res-modal');
+    await renderCalendar();
+    await renderReservationsList();
+  } catch(e) {
+    showToast('エラー: ' + e.message);
+  }
+  showLoading(false);
+}
+
+async function deleteReservation(id) {
+  if (!confirm('この予約を削除しますか？')) return;
+  showLoading(true);
+  try {
+    await callGas({ action: 'deleteReservation', id });
+    showToast('予約を削除しました');
+    closeModal('res-modal');
+    await renderCalendar();
+    await renderReservationsList();
+  } catch(e) {
+    showToast('エラー: ' + e.message);
+  }
+  showLoading(false);
+}
+
+async function renderReservationsList() {
+  const data = await callGas({
+    action: 'getCalendar',
+    year: App.currentYear,
+    month: App.currentMonth
+  });
+  const reservations = (data.reservations || []).sort((a,b) => {
+    if (a.date !== b.date) return a.date > b.date ? 1 : -1;
+    return a.time > b.time ? 1 : -1;
+  });
+
+  const list = document.getElementById('reservations-list');
+  list.innerHTML = '';
+
+  const today = App.todayStr;
+  const pastOnes = reservations.filter(r => r.date < today);
+  const upcoming = reservations.filter(r => r.date >= today);
+
+  // 過去予約があれば保存バー表示
+  document.getElementById('save-past-bar').style.display =
+    pastOnes.length > 0 ? 'flex' : 'none';
+  window._pastReservationIds = pastOnes.map(r => r.id);
+
+  if (reservations.length === 0) {
+    list.innerHTML = '<div class="empty-state"><div class="empty-icon">📋</div>予約はありません</div>';
+    return;
+  }
+
+  [...upcoming, ...pastOnes].forEach(r => {
+    const isPast = r.date < today;
+    const card = document.createElement('div');
+    card.className = `res-card${isPast ? ' past' : ''}`;
+    const dayNames = ['日','月','火','水','木','金','土'];
+    const d = new Date(r.date + 'T00:00:00');
+    card.innerHTML = `
+      <div class="rc-date">${r.date.replace(/-/g,'/')}（${dayNames[d.getDay()]}）</div>
+      <div class="rc-name">${r.name}様</div>
+      <div class="rc-details">
+        <div class="rc-detail">👥 <strong>${r.count}名</strong></div>
+        <div class="rc-detail">🕐 <strong>${r.time}</strong></div>
+        <div class="rc-detail">📞 ${r.phone}</div>
+        ${r.memo ? `<div class="rc-detail" style="width:100%">📝 ${r.memo}</div>` : ''}
+      </div>
+    `;
+    card.onclick = () => openEditReservation(r);
+    list.appendChild(card);
+  });
+}
+
+async function savePastReservations() {
+  const ids = window._pastReservationIds || [];
+  if (ids.length === 0) return;
+  if (!confirm(`${ids.length}件の過去予約をスプレッドシートに保存して消去しますか？`)) return;
+
+  showLoading(true);
+  try {
+    await callGas({ action: 'saveReservation', ids });
+    showToast(`${ids.length}件を保存しました`);
+    await renderCalendar();
+    await renderReservationsList();
+  } catch(e) {
+    showToast('エラー: ' + e.message);
+  }
+  showLoading(false);
+}
+
+// ============================================================
+// シフト管理
+// ============================================================
+function openShiftModal(dateStr, period) {
+  document.getElementById('shift-date').value = dateStr;
+  document.getElementById('shift-period').value = period;
+  document.getElementById('shift-modal-title').textContent =
+    `${dateStr.replace(/-/g,'/')} ${period === 'morning' ? '午前' : '午後'}シフト追加`;
+
+  const listEl = document.getElementById('shift-staff-list');
+  listEl.innerHTML = '';
+
+  const existingShifts = App.calendarData.shifts.filter(
+    s => s.date === dateStr && s.period === period
+  );
+  const existingIds = existingShifts.map(s => String(s.staffId));
+
+  const activeStaff = App.staff.filter(s => s.active);
+  if (activeStaff.length === 0) {
+    listEl.innerHTML = '<p style="color:var(--text-light);font-size:0.85rem">スタッフが登録されていません</p>';
+  } else {
+    activeStaff.forEach(s => {
+      const alreadyIn = existingIds.includes(String(s.id));
+      const btn = document.createElement('button');
+      btn.style.cssText = `
+        padding:12px 16px; border-radius:var(--radius-sm);
+        border:1.5px solid ${alreadyIn ? 'var(--border)' : 'var(--primary-soft)'};
+        background:${alreadyIn ? 'var(--bg)' : 'var(--primary-light)'};
+        color:${alreadyIn ? 'var(--text-muted)' : 'var(--primary)'};
+        font-size:0.9rem; font-weight:600; text-align:left;
+        display:flex; align-items:center; justify-content:space-between;
+        width:100%; font-family:var(--font);
+        cursor:${alreadyIn ? 'default' : 'pointer'};
+      `;
+      btn.innerHTML = `<span>${s.name}</span>${alreadyIn ? '<span style="font-size:0.75rem">登録済み</span>' : '<span>追加 ＋</span>'}`;
+      if (!alreadyIn) {
+        btn.onclick = () => addShift(dateStr, period, s);
+      }
+      listEl.appendChild(btn);
+    });
+  }
+
+  openModal('shift-modal');
+}
+
+async function addShift(dateStr, period, staff) {
+  showLoading(true);
+  try {
+    await callGas({
+      action: 'addShift',
+      date: dateStr,
+      period: period,
+      staffId: staff.id,
+      staffName: staff.name
+    });
+    // ローカル更新
+    const defaultStart = period === 'morning' ? '11:00' : '17:00';
+    const defaultEnd = period === 'morning' ? '14:00' : '22:00';
+    App.calendarData.shifts.push({
+      date: dateStr, staffId: staff.id, staffName: staff.name,
+      period, startTime: defaultStart, endTime: defaultEnd,
+      hours: period === 'morning' ? 3 : 5, type: 'manual'
+    });
+    closeModal('shift-modal');
+    buildDayBody(dateStr, false, dateStr < App.todayStr);
+    showToast('シフトを追加しました');
+  } catch(e) {
+    showToast('エラー: ' + e.message);
+  }
+  showLoading(false);
+}
+
+function openShiftEdit(dateStr, shift) {
+  document.getElementById('shift-edit-title').textContent =
+    `${shift.staffName} / ${shift.period === 'morning' ? '午前' : '午後'} 時間編集`;
+  document.getElementById('se-date').value = dateStr;
+  document.getElementById('se-staff-id').value = shift.staffId;
+  document.getElementById('se-period').value = shift.period;
+  document.getElementById('se-start').value = shift.startTime;
+  document.getElementById('se-end').value = shift.endTime;
+  openModal('shift-edit-modal');
+}
+
+async function saveShiftTime() {
+  const dateStr = document.getElementById('se-date').value;
+  const staffId = document.getElementById('se-staff-id').value;
+  const period = document.getElementById('se-period').value;
+  const start = document.getElementById('se-start').value;
+  const end = document.getElementById('se-end').value;
+
+  showLoading(true);
+  try {
+    const result = await callGas({
+      action: 'updateShiftTime',
+      date: dateStr, staffId, period,
+      startTime: start, endTime: end
+    });
+    // ローカル更新
+    const shift = App.calendarData.shifts.find(
+      s => s.date === dateStr && String(s.staffId) === String(staffId) && s.period === period
+    );
+    if (shift) {
+      shift.startTime = start;
+      shift.endTime = end;
+      shift.hours = result.hours;
+    }
+    closeModal('shift-edit-modal');
+    buildDayBody(dateStr, false, dateStr < App.todayStr);
+    showToast('時間を更新しました');
+  } catch(e) {
+    showToast('エラー: ' + e.message);
+  }
+  showLoading(false);
+}
+
+async function deleteShiftFromModal() {
+  const dateStr = document.getElementById('se-date').value;
+  const staffId = document.getElementById('se-staff-id').value;
+  const period = document.getElementById('se-period').value;
+
+  if (!confirm('このシフトを削除しますか？')) return;
+  showLoading(true);
+  try {
+    await callGas({ action: 'deleteShift', date: dateStr, staffId, period });
+    App.calendarData.shifts = App.calendarData.shifts.filter(
+      s => !(s.date === dateStr && String(s.staffId) === String(staffId) && s.period === period)
+    );
+    closeModal('shift-edit-modal');
+    buildDayBody(dateStr, false, dateStr < App.todayStr);
+    showToast('シフトを削除しました');
+  } catch(e) {
+    showToast('エラー: ' + e.message);
+  }
+  showLoading(false);
+}
+
+// ============================================================
+// スタッフ管理
+// ============================================================
+async function loadStaff() {
+  const data = await callGas({ action: 'getStaff' });
+  App.staff = (data.staff || []).filter(s => s.active);
+  renderStaffList();
+}
+
+function renderStaffList() {
+  const list = document.getElementById('staff-list');
+  list.innerHTML = '';
+
+  const activeStaff = App.staff.filter(s => s.active !== false);
+  document.getElementById('staff-count').textContent = `登録: ${activeStaff.length} / 10名`;
+  document.getElementById('add-staff-btn').style.display =
+    activeStaff.length >= 10 ? 'none' : 'block';
+
+  if (activeStaff.length === 0) {
+    list.innerHTML = '<div class="empty-state"><div class="empty-icon">👥</div>スタッフが登録されていません</div>';
+    return;
+  }
+
+  activeStaff.forEach(s => {
+    const card = createStaffCard(s);
+    list.appendChild(card);
+  });
+}
+
+function createStaffCard(staff) {
+  const dayLabels = ['月','火','水','木','金','土','日'];
+  const dayClasses = ['','','','','','sat','sun'];
+
+  const card = document.createElement('div');
+  card.className = 'staff-card';
+  card.id = `staff-${staff.id}`;
+
+  const days = staff.days || [false,false,false,false,false,false,false];
+
+  card.innerHTML = `
+    <div class="staff-name-row">
+      <div class="staff-name">${staff.name}</div>
+      <button class="staff-del-btn" onclick="deleteStaff('${staff.id}')">削除</button>
+    </div>
+    <div class="shift-check-group">
+      <label class="shift-check morning">
+        <input type="checkbox" ${staff.morning ? 'checked' : ''} data-id="${staff.id}" data-field="morning">
+        ☀️ 午前（11:00〜14:00）
+      </label>
+      <label class="shift-check afternoon">
+        <input type="checkbox" ${staff.afternoon ? 'checked' : ''} data-id="${staff.id}" data-field="afternoon">
+        🌙 午後（17:00〜22:00）
+      </label>
+    </div>
+    <div class="day-checks" id="days-${staff.id}">
+      ${dayLabels.map((d, i) => `
+        <button class="day-check-btn ${dayClasses[i]} ${days[i] ? 'selected' : ''}"
+          data-idx="${i}" data-id="${staff.id}" onclick="toggleDay(this)">
+          ${d}
+        </button>
+      `).join('')}
+    </div>
+    <button class="reg-btn" onclick="saveStaff('${staff.id}')">✅ 登録・更新</button>
+  `;
+
+  return card;
+}
+
+function toggleDay(btn) {
+  btn.classList.toggle('selected');
+}
+
+function addNewStaff() {
+  const activeStaff = App.staff.filter(s => s.active !== false);
+  if (activeStaff.length >= 10) {
+    showToast('スタッフは最大10名までです');
+    return;
+  }
+
+  const tempId = 'new_' + Date.now();
+  const newStaff = {
+    id: tempId, name: '新しいスタッフ',
+    morning: false, afternoon: false,
+    days: [false,false,false,false,false,false,false],
+    wage: 0, active: true
+  };
+  App.staff.push(newStaff);
+  renderStaffList();
+
+  // 名前入力にフォーカス
+  const card = document.getElementById(`staff-${tempId}`);
+  if (card) {
+    const nameEl = card.querySelector('.staff-name');
+    nameEl.contentEditable = 'true';
+    nameEl.focus();
+    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
+async function saveStaff(staffId) {
+  const card = document.getElementById(`staff-${staffId}`);
+  if (!card) return;
+
+  const nameEl = card.querySelector('.staff-name');
+  const name = nameEl.textContent.trim();
+  if (!name || name === '新しいスタッフ') {
+    showToast('名前を入力してください');
+    nameEl.contentEditable = 'true';
+    nameEl.focus();
+    return;
+  }
+  nameEl.contentEditable = 'false';
+
+  const morning = card.querySelector('[data-field="morning"]').checked;
+  const afternoon = card.querySelector('[data-field="afternoon"]').checked;
+  const dayBtns = card.querySelectorAll('.day-check-btn');
+  const days = Array.from(dayBtns).map(b => b.classList.contains('selected'));
+  const wage = 0; // 時給はスタッフ画面では管理しない（設定画面で管理）
+
+  const isNew = String(staffId).startsWith('new_');
+
+  showLoading(true);
+  try {
+    const result = await callGas({
+      action: 'registerStaff',
+      id: isNew ? null : staffId,
+      name, morning, afternoon, days, wage
+    });
+
+    if (isNew) {
+      // 仮IDを実IDに置き換え
+      const idx = App.staff.findIndex(s => s.id === staffId);
+      if (idx >= 0) {
+        App.staff[idx].id = result.id;
+        App.staff[idx].name = name;
+        App.staff[idx].morning = morning;
+        App.staff[idx].afternoon = afternoon;
+        App.staff[idx].days = days;
+        App.staff[idx].wage = wage;
+      }
+    }
+
+    showToast('スタッフを登録しました');
+    await loadStaff();
+    await renderCalendar();
+  } catch(e) {
+    showToast('エラー: ' + e.message);
+  }
+  showLoading(false);
+}
+
+async function deleteStaff(staffId) {
+  if (!confirm('このスタッフを削除しますか？\n今後のシフトからも除外されます。')) return;
+  showLoading(true);
+  try {
+    if (!String(staffId).startsWith('new_')) {
+      await callGas({ action: 'deleteStaff', id: staffId });
+    }
+    App.staff = App.staff.filter(s => s.id !== staffId);
+    renderStaffList();
+    showToast('スタッフを削除しました');
+  } catch(e) {
+    showToast('エラー: ' + e.message);
+  }
+  showLoading(false);
+}
+
+// ============================================================
+// カレンダーから直接スタッフ追加
+// ============================================================
+function openCalStaffModal() {
+  // フォームをリセット
+  document.getElementById('cs-name').value = '';
+  document.getElementById('cs-morning').checked = false;
+  document.getElementById('cs-afternoon').checked = false;
+  document.querySelectorAll('#cs-days .day-check-btn').forEach(b => b.classList.remove('selected'));
+  openModal('cal-staff-modal');
+}
+
+async function submitCalStaff() {
+  const name = document.getElementById('cs-name').value.trim();
+  if (!name) { showToast('氏名を入力してください'); return; }
+
+  const morning = document.getElementById('cs-morning').checked;
+  const afternoon = document.getElementById('cs-afternoon').checked;
+  const dayBtns = document.querySelectorAll('#cs-days .day-check-btn');
+  const days = Array.from(dayBtns).map(b => b.classList.contains('selected'));
+
+  const activeStaff = App.staff.filter(s => s.active !== false);
+  if (activeStaff.length >= 10) {
+    showToast('スタッフは最大10名までです');
+    return;
+  }
+
+  showLoading(true);
+  try {
+    const result = await callGas({
+      action: 'registerStaff',
+      id: null, name, morning, afternoon, days, wage: 0
+    });
+    showToast(`${name} を登録しました。今日以降のカレンダーに反映されます`);
+    closeModal('cal-staff-modal');
+    await loadStaff();
+    await renderCalendar();
+  } catch(e) {
+    showToast('エラー: ' + e.message);
+  }
+  showLoading(false);
+}
+
+// ============================================================
+// 設定
+// ============================================================
+async function loadSettings() {
+  try {
+    const data = await callGas({ action: 'getSettings' });
+    App.settings = data.settings || {};
+    App.holidays = data.holidays || [];
+
+    if (App.settings['締め日']) {
+      document.getElementById('closing-day').value = App.settings['締め日'];
+    }
+
+    renderHolidayTags();
+    document.getElementById('app-url-box').textContent = location.href;
+
+    // 給与集計のデフォルト年月
+    const now = new Date();
+    document.getElementById('payroll-year').value = now.getFullYear();
+    document.getElementById('payroll-month').value = now.getMonth() + 1;
+
+  } catch(e) {
+    console.error('設定読み込みエラー', e);
+  }
+}
+
+function renderHolidayTags() {
+  const container = document.getElementById('holiday-tags');
+  container.innerHTML = '';
+  App.holidays.forEach((h, i) => {
+    const tag = document.createElement('div');
+    tag.className = 'holiday-tag';
+    tag.innerHTML = `${h.type === '曜日' ? '毎週' : ''}${h.value}
+      <button onclick="removeHoliday(${i})">✕</button>`;
+    container.appendChild(tag);
+  });
+  if (App.holidays.length === 0) {
+    container.innerHTML = '<span style="font-size:0.78rem;color:var(--text-muted)">定休日は設定されていません</span>';
+  }
+}
+
+// 定休日タイプ切替
+document.getElementById('holiday-type').addEventListener('change', function() {
+  const isSpecific = this.value === '特定日';
+  document.getElementById('holiday-weekday').style.display = isSpecific ? 'none' : 'block';
+  document.getElementById('holiday-date').style.display = isSpecific ? 'block' : 'none';
+});
+
+async function addHoliday() {
+  const type = document.getElementById('holiday-type').value;
+  let value;
+  if (type === '曜日') {
+    value = document.getElementById('holiday-weekday').value;
+  } else {
+    value = document.getElementById('holiday-date').value;
+    if (!value) { showToast('日付を選択してください'); return; }
+  }
+
+  // 重複チェック
+  if (App.holidays.some(h => h.type === type && h.value === value)) {
+    showToast('すでに登録されています');
+    return;
+  }
+
+  App.holidays.push({ type, value });
+  await saveHolidays();
+  renderHolidayTags();
+  showToast('定休日を追加しました');
+}
+
+async function removeHoliday(idx) {
+  App.holidays.splice(idx, 1);
+  await saveHolidays();
+  renderHolidayTags();
+  showToast('定休日を削除しました');
+}
+
+async function saveHolidays() {
+  showLoading(true);
+  try {
+    await callGas({ action: 'saveSettings', holidays: App.holidays });
+  } catch(e) {
+    showToast('エラー: ' + e.message);
+  }
+  showLoading(false);
+}
+
+async function saveClosingDay() {
+  const day = parseInt(document.getElementById('closing-day').value);
+  if (!day || day < 1 || day > 31) {
+    showToast('1〜31の数値を入力してください');
+    return;
+  }
+  showLoading(true);
+  try {
+    await callGas({ action: 'saveSettings', settings: { '締め日': day } });
+    App.settings['締め日'] = day;
+    showToast('締め日を保存しました');
+  } catch(e) {
+    showToast('エラー: ' + e.message);
+  }
+  showLoading(false);
+}
+
+async function savePin() {
+  const pin = document.getElementById('pin-setting').value;
+  if (pin && (pin.length !== 4 || !/^\d{4}$/.test(pin))) {
+    showToast('PINは4桁の数字で入力してください');
+    return;
+  }
+  showLoading(true);
+  try {
+    await callGas({ action: 'saveSettings', settings: { 'PIN': pin } });
+    showToast(pin ? 'PINを設定しました' : 'PINを解除しました');
+  } catch(e) {
+    showToast('エラー: ' + e.message);
+  }
+  showLoading(false);
+}
+
+function saveGasUrl() {
+  const url = document.getElementById('gas-url-setting').value.trim();
+  if (!url) { showToast('URLを入力してください'); return; }
+  localStorage.setItem('gasUrl', url);
+  App.gasUrl = url;
+  showToast('GAS URLを保存しました（このブラウザのみ反映）');
+}
+
+function copyAppUrl() {
+  const url = location.href;
+  navigator.clipboard.writeText(url).then(() => {
+    showToast('URLをコピーしました！');
+  }).catch(() => {
+    // フォールバック
+    const input = document.createElement('input');
+    input.value = url;
+    document.body.appendChild(input);
+    input.select();
+    document.execCommand('copy');
+    document.body.removeChild(input);
+    showToast('URLをコピーしました！');
+  });
+}
+
+function showShareGuide() { openModal('share-modal'); }
+
+// ============================================================
+// 給与集計
+// ============================================================
+async function calcPayroll() {
+  const year = parseInt(document.getElementById('payroll-year').value);
+  const month = parseInt(document.getElementById('payroll-month').value);
+
+  showLoading(true);
+  try {
+    const data = await callGas({ action: 'getPayroll', year, month });
+    App.payrollData = data;
+    renderPayroll(data);
+    document.getElementById('payroll-actions').style.display = 'flex';
+  } catch(e) {
+    showToast('エラー: ' + e.message);
+  }
+  showLoading(false);
+}
+
+function renderPayroll(data) {
+  const container = document.getElementById('payroll-result');
+  container.innerHTML = '';
+
+  if (!data.payroll || data.payroll.length === 0) {
+    container.innerHTML = '<p style="color:var(--text-muted);font-size:0.82rem;margin-top:8px">集計データがありません</p>';
+    return;
+  }
+
+  const period = document.createElement('div');
+  period.className = 'payroll-period';
+  period.textContent = `集計期間: ${data.periodStart.replace(/-/g,'/')} 〜 ${data.periodEnd.replace(/-/g,'/')}`;
+  container.appendChild(period);
+
+  data.payroll.forEach(p => {
+    const card = document.createElement('div');
+    card.className = 'payroll-card';
+    card.innerHTML = `
+      <div class="payroll-staff-name">${p.staffName}</div>
+      <div class="payroll-detail">${p.totalHours}h × ${p.wage.toLocaleString()}円</div>
+      <div class="payroll-amount">¥${p.amount.toLocaleString()}</div>
+    `;
+    container.appendChild(card);
+  });
+
+  const total = data.payroll.reduce((s, p) => s + p.amount, 0);
+  const totalDiv = document.createElement('div');
+  totalDiv.style.cssText = 'text-align:right;font-size:1rem;font-weight:700;color:var(--primary);margin-top:8px;padding-top:8px;border-top:1.5px solid var(--border)';
+  totalDiv.textContent = `合計 ¥${total.toLocaleString()}`;
+  container.appendChild(totalDiv);
+}
+
+function buildPayrollText(data) {
+  const year = data.year;
+  const month = data.month;
+  let text = `【${year}年${month}月度 給与計算】\n`;
+  text += `集計期間: ${data.periodStart.replace(/-/g,'/')} 〜 ${data.periodEnd.replace(/-/g,'/')}\n\n`;
+  data.payroll.forEach(p => {
+    text += `${p.staffName}: ${p.totalHours}h × ${p.wage.toLocaleString()}円 = ¥${p.amount.toLocaleString()}\n`;
+  });
+  const total = data.payroll.reduce((s, p) => s + p.amount, 0);
+  text += `\n合計: ¥${total.toLocaleString()}`;
+  return text;
+}
+
+function copyPayroll() {
+  if (!App.payrollData) { showToast('先に集計してください'); return; }
+  const text = buildPayrollText(App.payrollData);
+  navigator.clipboard.writeText(text).then(() => {
+    showToast('給与集計をコピーしました！');
+  }).catch(() => showToast('コピーに失敗しました'));
+}
+
+async function savePayrollToSheet() {
+  if (!App.payrollData) { showToast('先に集計してください'); return; }
+  showLoading(true);
+  try {
+    await callGas({
+      action: 'savePayroll',
+      yearMonth: `${App.payrollData.year}年${App.payrollData.month}月`,
+      periodStart: App.payrollData.periodStart,
+      periodEnd: App.payrollData.periodEnd,
+      payroll: App.payrollData.payroll
+    });
+    showToast('スプレッドシートに保存しました');
+  } catch(e) {
+    showToast('エラー: ' + e.message);
+  }
+  showLoading(false);
+}
+
+// ============================================================
+// PINロック
+// ============================================================
+function requestSettings(navBtn) {
+  // PIN確認
+  callGas({ action: 'getSettings' }).then(data => {
+    const pin = (data.settings || {})['PIN'];
+    if (!pin) {
+      // PINなし→直接開く
+      switchTab('settings', navBtn);
+    } else {
+      // PINあり→ロック画面
+      App.pinBuffer = '';
+      App.pinTarget = { tab: 'settings', navBtn };
+      updatePinDots();
+      document.getElementById('pin-error').textContent = '';
+      document.getElementById('pin-screen').classList.add('show');
+    }
+  }).catch(() => {
+    switchTab('settings', navBtn);
+  });
+}
+
+function pinInput(digit) {
+  if (App.pinBuffer.length >= 4) return;
+  App.pinBuffer += digit;
+  updatePinDots();
+  if (App.pinBuffer.length === 4) {
+    verifyPin();
+  }
+}
+
+function pinDelete() {
+  App.pinBuffer = App.pinBuffer.slice(0, -1);
+  updatePinDots();
+}
+
+function pinCancel() {
+  App.pinBuffer = '';
+  updatePinDots();
+  document.getElementById('pin-screen').classList.remove('show');
+}
+
+function updatePinDots() {
+  for (let i = 0; i < 4; i++) {
+    const dot = document.getElementById(`pd${i}`);
+    if (dot) dot.classList.toggle('filled', i < App.pinBuffer.length);
+  }
+}
+
+async function verifyPin() {
+  try {
+    const result = await callGas({ action: 'verifyPin', pin: App.pinBuffer });
+    if (result.success) {
+      document.getElementById('pin-screen').classList.remove('show');
+      if (App.pinTarget) {
+        switchTab(App.pinTarget.tab, App.pinTarget.navBtn);
+      }
+    } else {
+      document.getElementById('pin-error').textContent = '❌ PINが正しくありません';
+      App.pinBuffer = '';
+      updatePinDots();
+    }
+  } catch(e) {
+    document.getElementById('pin-error').textContent = 'エラーが発生しました';
+    App.pinBuffer = '';
+    updatePinDots();
+  }
+}
+
+// ============================================================
+// タブ切り替え
+// ============================================================
+function switchTab(tabName, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+
+  document.getElementById(`${tabName}-panel`).classList.add('active');
+  if (btn) btn.classList.add('active');
+
+  if (tabName === 'reservations') renderReservationsList();
+  if (tabName === 'staff') loadStaff();
+  if (tabName === 'settings') loadSettings();
+}
+
+// ============================================================
+// モーダル
+// ============================================================
+function openModal(id) {
+  document.getElementById(id).classList.add('open');
+}
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+// オーバーレイクリックで閉じる
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay) closeModal(overlay.id);
+  });
+});
+
+// ============================================================
+// ユーティリティ
+// ============================================================
+function formatDate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function showLoading(show) {
+  const el = document.getElementById('loading');
+  el.classList.toggle('show', show);
+}
+
+function showToast(msg, duration = 2500) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), duration);
+}
+</script>
+</body>
+</html>
